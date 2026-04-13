@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from utils.pdf_loader import load_and_split_pdf
 from utils.retriever import build_vectorstore, load_vectorstore, retrieve_chunks
 from utils.llm import get_answer
+from utils.agent import run_agent
 
 # Load environment variables from .env
 load_dotenv()
@@ -72,6 +73,7 @@ with st.sidebar:
 # =========================
 # 💬 Chat Interface
 # =========================
+
 if "db" not in st.session_state:
     st.info("👈 Upload a PDF from the sidebar to get started.")
 
@@ -94,19 +96,24 @@ else:
         with st.chat_message("user"):
             st.markdown(query)
 
-        # 2. Retrieve relevant chunks from vector store
-        with st.spinner("Searching document..."):
-            docs = retrieve_chunks(st.session_state.db, query, k=8)
-            context = "\n\n---\n\n".join([doc.page_content for doc in docs])
-
-        # 3. Get answer from LLM
+        # 2. & 3. Run LangGraph Agent (retrieval + answer inside agent)
         with st.chat_message("assistant"):
-            with st.spinner("Thinking..."):
-                answer = get_answer(
-                    context=context,
-                    chat_history=st.session_state.messages[:-1],
-                    query=query
+            with st.spinner("Agent thinking..."):
+                result = run_agent(
+                    question=query,
+                    db=st.session_state.db,
+                    chat_history=st.session_state.messages[:-1]
                 )
+
+            answer = result["answer"]
+            source = result["source"]
+
+            # Show source badge
+            if source == "pdf":
+                st.caption("📄 Source: PDF Document")
+            else:
+                st.caption("🌐 Source: Web Search (not found in PDF)")
+
             st.markdown(answer)
 
         # 4. Save assistant message to history
